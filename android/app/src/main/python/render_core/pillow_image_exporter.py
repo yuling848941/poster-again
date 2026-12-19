@@ -890,13 +890,19 @@ class PillowImageExporter:
                             synthetic_italic=st.italic, decorations=tuple(decs))
 
     def _font(self, style):
+        # 排版引擎显式固定为基础排版（BASIC）。Pillow 12 的 _imagingft 在冻结
+        # 环境里会到 PATH 上找可选排版库（libfribidi/harfbuzz/raqm，装过
+        # Tesseract 等软件的机器就有），找到即改用 Raqm 排版，字间距与开发
+        # 环境（COM 校准、全部像素回归所基于的基础排版）不一致；venv 里
+        # Python 不搜 PATH 恒为基础排版。显式指定后出图与机器环境无关。
         key = (style.font_path, style.size_pt, style.bold, style.italic,
                style.font_index, style.font_variation)
         if key not in self.font_cache:
             size_px = style.size_pt * self._dpi / 72.0
             try:
                 font = ImageFont.truetype(style.font_path, size_px,
-                                          index=style.font_index)
+                                          index=style.font_index,
+                                          layout_engine=ImageFont.Layout.BASIC)
             except OSError as e:
                 # 最终兜底：常见 CJK 字体链逐个尝试，避免单个字体文件
                 # 缺失导致整个导出失败
@@ -906,7 +912,8 @@ class PillowImageExporter:
                            r'C:\Windows\Fonts\simhei.ttf'):
                     if os.path.exists(fb):
                         try:
-                            font = ImageFont.truetype(fb, size_px)
+                            font = ImageFont.truetype(fb, size_px,
+                                                      layout_engine=ImageFont.Layout.BASIC)
                             logger.warning(
                                 f"字体加载失败 {style.font_path!r}: {e}，回退 {fb}")
                             break
